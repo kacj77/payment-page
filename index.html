@@ -264,7 +264,7 @@
 
     <div class="invoice-info">
       <div class="amount" id="amount">$500</div>
-      <div class="description" id="description">Revenue Service Offer</div>
+      <div class="description" id="description">Active Offer Intake</div>
     </div>
 
     <div class="payment-options">
@@ -305,9 +305,10 @@
   <script>
     const CONFIG = {
       usdcAddress: '0xc5f189548b390ba1a79ff98b6985a77c39ff9952',
-      fallbackCardUrl: 'https://www.bosonit.org/services/?source=pay',
+      activeCatalogUrl: 'https://www.bosonit.org/catalog/?source=pay',
+      fallbackCardUrl: 'https://www.bosonit.org/catalog/?source=pay',
       defaultAmount: 500,
-      defaultDescription: 'Revenue Service Offer'
+      defaultDescription: 'BosonIT Active Offer Intake'
     };
 
     function isHttpUrl(value) {
@@ -334,26 +335,41 @@
     const normalizedProduct = product.toLowerCase().trim();
     const routeKey = `${normalizedProduct}|${amount}|${billing}`;
     const routeKeyNoBilling = `${normalizedProduct}|${amount}|`;
-    const defaultCardRouteMap = {
-      'revenue leak audit|500|one_time': 'https://buy.stripe.com/5kQ28qcsgc5WeBr9cE0Jq00',
-      'revenue leak audit|500|': 'https://buy.stripe.com/5kQ28qcsgc5WeBr9cE0Jq00',
-      'streetpulse fleet pilot|2500|one_time': 'https://buy.stripe.com/14A00i77Wfi8ctj4Wo0Jq0h',
-      'streetpulse fleet pilot|2500|': 'https://buy.stripe.com/14A00i77Wfi8ctj4Wo0Jq0h'
-    };
+    const retiredProductPatterns = [
+      /revenue\s*leak/i,
+      /revenue\s*ops\s*pod/i,
+      /booked[-\s]*call/i,
+      /street\s*pulse/i,
+      /streetpulse/i
+    ];
+    const retiredOffer = retiredProductPatterns.some((pattern) => pattern.test(product));
+    const defaultCardRouteMap = {};
 
     const mappedCardUrl = defaultCardRouteMap[routeKey] || defaultCardRouteMap[routeKeyNoBilling] || '';
-    const cardUrl = isHttpUrl(explicitCardUrl) ? explicitCardUrl : (isHttpUrl(mappedCardUrl) ? mappedCardUrl : CONFIG.fallbackCardUrl);
+    const cardUrl = retiredOffer
+      ? CONFIG.activeCatalogUrl
+      : (isHttpUrl(explicitCardUrl) ? explicitCardUrl : (isHttpUrl(mappedCardUrl) ? mappedCardUrl : CONFIG.fallbackCardUrl));
 
-    document.getElementById('amount').textContent = `$${amount}`;
-    document.getElementById('description').textContent = product;
+    document.getElementById('amount').textContent = retiredOffer ? 'Retired' : `$${amount}`;
+    document.getElementById('description').textContent = retiredOffer
+      ? 'This offer is retired. Open the active BosonIT catalog.'
+      : product;
     document.getElementById('usdcAmount').textContent = `${amount} USDC`;
     document.getElementById('walletAddress').textContent = CONFIG.usdcAddress;
 
+    if (retiredOffer) {
+      document.getElementById('cardButton').innerHTML = '<span class="icon">↗</span>Open Active Catalog';
+      document.querySelector('.usdc-btn').style.display = 'none';
+      document.querySelector('.footer').textContent = 'Retired offers are not available for checkout.';
+    }
+
     const cardHint = document.getElementById('cardHint');
-    if (!isHttpUrl(explicitCardUrl) && isHttpUrl(mappedCardUrl)) {
+    if (retiredOffer) {
+      cardHint.textContent = 'This checkout link has been retired and now routes to the active offer catalog.';
+    } else if (!isHttpUrl(explicitCardUrl) && isHttpUrl(mappedCardUrl)) {
       cardHint.textContent = 'Card route mapped to live hosted checkout for this offer.';
     } else if (!isHttpUrl(explicitCardUrl)) {
-      cardHint.textContent = 'Card route uses BosonIT services fallback until offer-specific card URL is supplied.';
+      cardHint.textContent = 'Card route uses BosonIT catalog fallback until offer-specific card URL is supplied.';
     }
 
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${CONFIG.usdcAddress}`;
@@ -364,6 +380,10 @@
     }
 
     function showUSDC() {
+      if (retiredOffer) {
+        window.location.href = CONFIG.activeCatalogUrl;
+        return;
+      }
       document.getElementById('usdcModal').classList.add('active');
     }
 
